@@ -1,0 +1,6 @@
+{
+  "name": "clawd-everywhere",
+  "version": "0.15.1",
+  "description": "Clawd all over the sakura-hanami scene: crabs on the shore, in the water, on the boat and in the sky, a pet Clawd that follows your mouse, and a Clawd bar above the message box in place of the sakura one.",
+  "types": "./types/index.d.ts"
+}
