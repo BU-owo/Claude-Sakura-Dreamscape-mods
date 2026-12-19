@@ -24,6 +24,43 @@ Two mods for [Claude Code](https://claude.com/claude-code) that turn the desktop
 
 Each mod works on its own; turn any of them off in `/plugin` without touching the others.
 
+## What this fork adds
+
+This is [BU-owo](https://github.com/BU-owo)'s fork of [robbiegothub/Claude-Sakura-Dreamscape-mods](https://github.com/robbiegothub/Claude-Sakura-Dreamscape-mods). Everything above comes from the original. The fork adds a fourth mod, **sakura-clawd**, and two small changes to the original mods so they work with it.
+
+### New: sakura-clawd
+
+Clawd, the little orange crab, moves into the dreamscape. It needs sakura-hanami; sakura-spotify is optional.
+
+- **Crabs in the scene:** on the shore, in the water, riding the paper boat, sitting on the lantern cord and the paper slip, and drifting through the sky under parasols. Click them.
+- **A pet Clawd** that follows your mouse around the backdrop and sends up hearts when you click.
+- **The Clawd bar** above the message box, in place of the sakura strip: Clawd beside the model, how full the chat is, the 5-hour and weekly limits with when they reset, and how long the session has run. It uses the app's own layout, so it fits any window.
+- **Moments:** Clawd types along while you type, carries parcels while Claude works, dances when it's done, and naps or strolls when things are quiet.
+- **Music:** with sakura-spotify playing, Clawd puts on headphones and bops (the pet too). The bar shows the song, the artist, up next and a progress line, with ⏮ ⏸ ⏭, ♡ and volume buttons. The song line takes all the room beside the buttons. The buttons go straight to Spotify through the Spotify connector when your Claude account has it, and through sakura-spotify's `/sp` otherwise.
+- **Commands:** `/clawd on|off` for Clawd as a whole, `/clawd pet on|off` for the pet alone, and `/clawd lite on|off` for a lighter scene on a slower computer (three crabs walk, the rest keep still, no sky crabs). Each computer remembers its own choice.
+
+See [its README](sakura-clawd/README.md) for more.
+
+### Changes to the original mods
+
+- **sakura-hanami 0.9.0:** offers the scene it draws to other mods (`$.hanami.scene()`), and lets a mod draw the scene its own way. With that, sakura-clawd's crabs show whichever of the two loads first, with no settings to change.
+- **sakura-spotify 0.7.2:** doesn't add its own song line to the Clawd bar, which already shows the song.
+
+### Install from this fork
+
+To get sakura-clawd and these changes, install the mods from this repository instead of the original:
+
+```
+/plugin install sakura-hanami --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
+/plugin install sakura-spotify --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
+/plugin install sakura-desk --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
+/plugin install sakura-clawd --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
+```
+
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `BU-owo/Claude-Sakura-Dreamscape-mods`, then **Add plugin**. The original's install steps below still name robbiegothub's repository, which has no sakura-clawd.
+
+With sakura-desk too, the Clawd bar already shows what Claude is doing, so `/desk activity off` (and `/desk git off`, if you don't need the branch) keeps a second row from opening above it.
+
 ## Platform support
 
 These mods are developed and tested primarily on **Windows**, in the Claude Code desktop app. **macOS support is limited for the time being**, and Linux is untested:
