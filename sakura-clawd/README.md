@@ -8,23 +8,23 @@ Clawd, the little orange crab, moves into the sakura dreamscape.
 - **Moments**: he types along while you type, carries parcels while Claude works, dances when it's done, and naps or strolls his little playground while you rest.
 - **Music**: with `sakura-spotify` playing, he puts on headphones and bops (the pet bops too), and the bar shows the song, what's up next, and ⏮ ⏸ ⏭ ♡ and volume buttons.
 
-It needs `sakura-hanami`, the dreamscape theme. `sakura-spotify` is optional.
+It needs `sakura-hanami`, the dreamscape theme, which installing it brings along from this marketplace. Use this marketplace's `sakura-hanami` (0.9.0 or later): with it the crabs draw whichever plugin loads first, with no settings to change. `sakura-spotify` is optional.
 
 ## Install
 
 At the prompt of a Claude Code terminal session:
 
 ```
-/plugin install sakura-clawd --marketplace robbiegothub/Claude-Sakura-Dreamscape-mods
+/plugin install sakura-clawd --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
 ```
 
 From a shell instead:
 
 ```
-claude plugin install sakura-clawd --marketplace robbiegothub/Claude-Sakura-Dreamscape-mods
+claude plugin install sakura-clawd --marketplace BU-owo/Claude-Sakura-Dreamscape-mods
 ```
 
-In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `robbiegothub/Claude-Sakura-Dreamscape-mods`, then **Add plugin**.
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `BU-owo/Claude-Sakura-Dreamscape-mods`, then **Add plugin**.
 
 ## With sakura-spotify
 

@@ -216,9 +216,14 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
   // The player: the song a quarter through, and buttons that ask sakura-spotify's /sp.
   expect(String(songLine?.props.alt)).toContain('Playing: A Song by Someone')
   expect(String(songLine?.props.source)).toContain('scaleX(0.2500)')
-  // The meters stretch with the app's layout; the song line keeps its own size, which the app fits to the room.
+  // The meters stretch with the app's layout; the song line is held to its own height, and the app fits its width to the room.
   expect(meters?.props.flexGrow).toBe(1)
   expect(songLine?.props.width).toBeUndefined()
+  expect(songLine?.props.height).toBe(45)
+  // The buttons share the song's row, above the meters, so they can't cover one.
+  const songRow = await strip.find({ key: 'song-row' })
+  expect(JSON.stringify(songRow)).toContain('"toggle"')
+  expect(JSON.stringify(meters)).not.toContain('"toggle"')
   // Wide: the band stretches, the session's length joins the meters, and the buttons stand beside it.
   const wide = await $.ui.mount({
     plugin: 'sakura-hanami',
@@ -427,5 +432,57 @@ test('lite (/clawd lite on): three shore crabs walk, the rest keep still, the sk
   expect(source.match(/cw-move cw-keep/g)).toHaveLength(3)
   expect(source).toContain('.cw-skies{display:none}')
   expect(source).toContain('id="cwshore6"')
+  await ui.unmount()
+})
+
+// Stands in for sakura-hanami when Clawd is beneath it: the backdrop asks Clawd
+// first, nothing has drawn yet, and the scene comes from `$.hanami.scene()`.
+const hanamiAbove: Plugin = {
+  name: 'sakura-hanami',
+  register: on => {
+    on('engine.create', async ($, e, next) => {
+      const beneath = await next(e)
+      return {
+        ...beneath,
+        hanami: {
+          scene: async () => ({
+            source: '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%"/></svg>',
+            alt: 'A sakura dream.',
+          }),
+        },
+      }
+    })
+  },
+}
+
+test('beneath sakura-hanami, the crabs join the scene it offers', { plugins: [hanamiAbove] }, async ($, on) => {
+  on('clock.now', () => ({ value: 1_000_000 }))
+  // The engine's backdrop: empty until a hook draws it.
+  on('ui.render', ($, e) => {
+    const { Box } = $.ui.resolve(e)
+
+    return <Box />
+  })
+
+  const ui = await $.ui.mount(BACKDROP)
+  const svg = await ui.find({ type: 'Svg' })
+
+  expect((await ui.find({ type: 'Shader' }))?.props.module).toBe('hooks/pet.ts')
+  expect(String(svg?.props.source)).toContain('id="cwshore0"')
+  expect(String(svg?.props.alt)).toContain('crabs')
+  await ui.unmount()
+})
+
+test('with an older sakura-hanami that offers no scene, the backdrop is left as it was', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Box } = $.ui.resolve(e)
+
+    return <Box key="empty" />
+  })
+
+  const ui = await $.ui.mount(BACKDROP)
+
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  expect(await ui.find({ type: 'Shader' })).toBeUndefined()
   await ui.unmount()
 })

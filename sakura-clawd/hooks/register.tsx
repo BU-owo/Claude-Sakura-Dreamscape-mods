@@ -3,7 +3,7 @@ import type { EngineInterface, Register, RenderElement, Timer } from 'claude-cod
 
 import { CLAWD_ALT, withClawd } from './clawd'
 import { musicSvg, timeOf } from './music'
-import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, resetsIn, songAreaSvg, spanOf } from './strip'
+import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, resetsIn, SONG_H, SONG_SCALE, songAreaSvg, spanOf } from './strip'
 import type { Moment } from './strip'
 import type { Readings, Song } from '../types'
 
@@ -121,8 +121,8 @@ function metersTree(parts: Parts, r: Readings | null, nowMs: number, since: numb
   )
 }
 
-/** About how wide the music buttons are, in two rows of three, in CSS pixels. */
-const CONTROLS_W = 130
+/** About how wide the music buttons are, in one line after the song, in CSS pixels. */
+const CONTROLS_W = 240
 
 /** Clawd's corner: a playground of a fixed size to stroll in, where the window isn't narrow. */
 function playgroundOf(width: number): number {
@@ -590,14 +590,15 @@ export const register: Register = on => {
       const volume = canPlay ? pb.volume : undefined
       bandW = isWide ? Math.min(BAND_MAX_W, room - CONTROLS_W) : BAND_W
       cornerW = playgroundOf(bandW)
-      songSvg = musicSvg(playing, pb, clock, upNext, bandW - cornerW - 10)
+      // In the song line's own units, which draw SONG_SCALE times larger.
+      songSvg = musicSvg(playing, pb, clock, upNext, Math.round((bandW - cornerW) / SONG_SCALE) - 10)
       songAlt =
         ` ${isPlaying ? 'Playing' : 'Paused'}: ${playing.title}${playing.artist === '' ? '' : ` by ${playing.artist}`}` +
         (playing.durationMs > 0 ? `, ${timeOf(playing.durationMs)} long.` : '.')
-      // The buttons sit beside the band, level with the song: always shown where
-      // there's room, and opened on hover where the window is narrow. Never above
-      // it, so the band never grows taller.
-      const buttons = { flexDirection: 'column', gap: 'xs', paddingLeft: 1 } as const
+      // The buttons sit in one line after the song, above the meters, so they never
+      // cover a meter: always shown where there's room, and opened on hover where
+      // the window is narrow.
+      const buttons = { flexDirection: 'row', alignItems: 'center', gap: 'sm', flexShrink: 0, paddingLeft: 1 } as const
       // What ⏭ shows at once: the queue's next song, from its start.
       const following = upNext !== null && upNext.forSong === playing.id ? upNext.items[0] : undefined
       const skipHope: Hope =
@@ -746,12 +747,17 @@ export const register: Register = on => {
         />
         <Box key="right" flexDirection="column" justifyContent="flex-end" flexGrow={1} flexShrink={1} minWidth={0} paddingBottom="xs">
           {songSvg === null ? null : (
-            // Its own size, which the app fits to the room there is.
-            <Svg key="song" source={songSource} alt={songAlt.trim()} isInteractive />
+            // The song line and its buttons in one row above the meters. The line
+            // is held to its own height: left to the app, it took a tall box.
+            <Box key="song-row" flexDirection="row" alignItems="center" minWidth={0}>
+              <Box key="song-line" flexGrow={1} flexShrink={1} minWidth={0}>
+                <Svg key="song" source={songSource} alt={songAlt.trim()} height={SONG_H} isInteractive />
+              </Box>
+              {controls}
+            </Box>
           )}
           {metersTree({ Box, Text }, last, clock, startedAt)}
         </Box>
-        {controls}
         {isNearlyBare ? (
           // Plain, like the music buttons: a quiet word, not a pill with an emoji.
           <Box key="broom" paddingLeft={2} paddingTop="xs">
@@ -789,7 +795,20 @@ export const register: Register = on => {
       return beneath
     }
 
-    if (beneath.type !== 'Svg') {
+    // Above sakura-hanami, its scene is what came from beneath. Beneath it, the
+    // backdrop asks us first and nothing has drawn yet: the scene comes from
+    // `$.hanami.scene()`, and sakura-hanami shows our drawing.
+    let base: { source: string; alt: string } | null = beneath.type === 'Svg' ? beneath.props : null
+
+    if (base === null) {
+      try {
+        base = await $.hanami.scene({})
+      } catch {
+        // An older sakura-hanami, without `$.hanami`: its own scene shows, without crabs.
+      }
+    }
+
+    if (base === null) {
       return beneath
     }
 
@@ -802,15 +821,16 @@ export const register: Register = on => {
     // Rebuilt only for a new scene (the sky's step, a song, the boat), never for a
     // redraw of the same one: a rebuild reloads the drawing, and every crab in it
     // would jump back to where its walk began.
-    const key = sceneKeyOf(beneath.props.source) + (isLite ? '|lite' : '')
+    const key = sceneKeyOf(base.source) + (isLite ? '|lite' : '')
 
     if (scene === undefined || (!isQuiet && key !== scene.key)) {
+      const size = base as { width?: number; height?: number }
       scene = {
         key,
-        source: withClawd(beneath.props.source, await $.clock.now(), isLite),
-        alt: `${beneath.props.alt} ${CLAWD_ALT}`,
-        width: beneath.props.width,
-        height: beneath.props.height,
+        source: withClawd(base.source, await $.clock.now(), isLite),
+        alt: `${base.alt} ${CLAWD_ALT}`,
+        width: size.width,
+        height: size.height,
       }
       drawn.set(e.surface, scene)
     }
