@@ -3,9 +3,9 @@ import type { EngineInterface, Register, RenderElement, Timer } from 'claude-cod
 
 import { CLAWD_ALT, withClawd } from './clawd'
 import { musicSvg, timeOf } from './music'
-import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, metersSvg, songAreaSvg, STRIP_H } from './strip'
+import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, resetsIn, songAreaSvg, spanOf } from './strip'
 import type { Moment } from './strip'
-import type { Song } from '../types'
+import type { Readings, Song } from '../types'
 
 // Adds Clawd to the sakura-hanami scene. It doesn't set a theme of its own:
 // it takes the scene sakura-hanami draws and draws the crabs into it, with a
@@ -30,23 +30,95 @@ const queue = atom({ plugin: 'sakura-spotify', key: 'queue' } as const, null, { 
 /**
  * About how many CSS pixels a band column is on the app, to fit the band to a
  * narrow window. On the low side, so the band shrinks a little early rather
- * than running off the edge. It differs from one machine to another (screen,
- * scaling, font), so the `pxPerColumn` setting can change it.
+ * than running off the edge. Only the song line and the music buttons go by it:
+ * the meters stretch with the app's own layout, so they fit any window.
  */
 const PX_PER_COLUMN = 9
 
-/** The `pxPerColumn` setting, a sensible number, or the default. */
-function pxPerColumnOf(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 4 && value <= 40 ? value : PX_PER_COLUMN
+/** The parts of a surface's table the meters are laid out with. */
+type Parts = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>
+
+/**
+ * One meter in the app's own layout: its name, when it resets (where known) at
+ * the right, a level, and the percent. Every meter gets the same share of the
+ * row (each starts from no width and grows evenly), its level fills what the
+ * percent leaves, and the percent has a fixed slot, so the levels all come out
+ * the same length, whatever the window or screen.
+ */
+/** The narrowest a meter gets, in character cells: room for its name, a level and the percent. */
+const METER_MIN = 13
+
+function meterTree({ Box, Text }: Parts, key: string, label: string, share: number | undefined, color: string, resets = '') {
+  const pct = share === undefined ? 0 : Math.max(0, Math.min(100, Math.round(share * 100)))
+  const hot = share !== undefined && share >= 0.8
+
+  return (
+    <Box key={key} flexDirection="column" flexGrow={1} flexShrink={1} width={0} minWidth={METER_MIN}>
+      <Box key="head" flexDirection="row" justifyContent="space-between" gap="xs" minWidth={0}>
+        <Box key="label" flexShrink={0}>
+          <Text key="label" size="caption" dimColor>
+            {label}
+          </Text>
+        </Box>
+        {resets === '' ? null : (
+          <Text key="resets" size="caption" dimColor wrap="truncate-start">
+            {resets}
+          </Text>
+        )}
+      </Box>
+      <Box key="row" flexDirection="row" alignItems="center" gap="xs" minWidth={0}>
+        <Box key="track" flexGrow={1} minWidth={0} height={0.3} backgroundColor="promptBorder">
+          <Box key="level" width={`${pct}%`} height={0.3} backgroundColor={hot ? '#E5534B' : color} />
+        </Box>
+        <Box key="figure" width={4} flexShrink={0} justifyContent="flex-end">
+          <Text key="figure" size="caption" dimColor={!hot} color={hot ? '#E5534B' : undefined} tabular>
+            {share === undefined ? '–' : `${pct}%`}
+          </Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+/** The meters row: the model, how full the chat is, the 5-hour and weekly limits, and how long this session has run. */
+function metersTree(parts: Parts, r: Readings | null, nowMs: number, since: number) {
+  const { Box, Text } = parts
+
+  return (
+    <Box key="meters" flexDirection="row" alignItems="flex-end" gap="lg" flexGrow={1} minWidth={0} paddingLeft="xs">
+      <Box key="model" flexDirection="column" flexShrink={0}>
+        <Text key="label" size="caption" dimColor>
+          Model
+        </Text>
+        <Text key="value" size="footnote" weight="semibold" color="#D97757">
+          {r === null ? '–' : familyOf(r.model)}
+        </Text>
+      </Box>
+      {meterTree(parts, 'chat', 'Chat full', r?.fill, '#D97757')}
+      {meterTree(parts, 'five', '5-hour', r?.fiveHour === undefined ? undefined : r.fiveHour.percent / 100, '#F2A07B', resetsIn(r?.fiveHour?.resetsAt, nowMs).replace('resets in ', '↻ '))}
+      {meterTree(parts, 'week', 'Weekly', r?.week === undefined ? undefined : r.week.percent / 100, '#F08DB4', resetsIn(r?.week?.resetsAt, nowMs).replace('resets in ', '↻ '))}
+      <Box key="session" flexDirection="column" flexShrink={0}>
+        <Text key="label" size="caption" dimColor>
+          This session
+        </Text>
+        <Text key="value" size="footnote" weight="semibold" dimColor tabular>
+          {spanOf(nowMs - since)}
+        </Text>
+      </Box>
+    </Box>
+  )
 }
 
 /** About how wide the music buttons are, in two rows of three, in CSS pixels. */
 const CONTROLS_W = 130
 
-/** Clawd's corner for a band `width` wide: a third of the room past the smallest band, up to 200 more pixels, is his playground. */
+/** Clawd's corner: a playground of a fixed size to stroll in, where the window isn't narrow. */
 function playgroundOf(width: number): number {
-  return CORNER_W + Math.round(Math.min(200, Math.max(0, (width - BAND_W) * 0.35)))
+  return width > BAND_W ? CORNER_W + PLAYGROUND_W : CORNER_W
 }
+
+/** How much room Clawd has to stroll beside his spot, in CSS pixels: the same on every screen. */
+const PLAYGROUND_W = 84
 
 /** About how wide the "compact" button is, in CSS pixels. */
 const BROOM_W = 80
@@ -80,7 +152,16 @@ function moment(): Moment | null {
 }
 
 /** The scene as last drawn on each surface, with its crabs. */
-type Drawn = { source: string; alt: string; width?: number; height?: number }
+/** The scene as drawn, with `key`: sakura-hanami's scene without its clock, to tell a new scene from a redraw of the same one. */
+type Drawn = { key: string; source: string; alt: string; width?: number; height?: number }
+
+/**
+ * sakura-hanami's scene without the time it carries (`--t`, which only keeps
+ * its loops where they were): two drawings of the same scene have the same key.
+ */
+function sceneKeyOf(source: string): string {
+  return source.replace(/--t:-?[\d.]+s/g, '')
+}
 const drawn = new Map<string, Drawn>()
 // The surfaces whose next redraw is only to tell the crab something: they keep
 // the scene they have, so it doesn't reload and nothing in it starts over.
@@ -326,16 +407,17 @@ function tell($: EngineInterface, change: Partial<typeof mood>): void {
   $.ui.invalidate('ui.render')
 }
 
-export const register: Register = (on, options) => {
-  // How many CSS pixels a band column is on this machine (the pxPerColumn setting).
-  const pxPerColumn = pxPerColumnOf(options?.pxPerColumn)
+export const register: Register = on => {
   // Whether the crabs show; /clawd off hides them, kept across sessions.
   let isOn = true
+  // Whether the pet plays over the scene; /clawd pet off leaves the crabs alone, kept across sessions.
+  let hasPet = true
   on('session.start', async ($, e, next) => {
     isOn = (await $.store.get('on')) !== false
+    hasPet = (await $.store.get('pet')) !== false
     await $.command.register({
       name: 'clawd',
-      description: 'Clawd in the sakura scene: /clawd on or /clawd off',
+      description: 'Clawd in the sakura scene: /clawd on|off, /clawd pet on|off',
     })
 
     return next(e)
@@ -343,6 +425,14 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'clawd' }, async ($, e) => {
     const word = e.args.trim().toLowerCase()
+
+    if (word === 'pet on' || word === 'pet off') {
+      hasPet = word === 'pet on'
+      await $.store.set('pet', hasPet)
+      $.ui.invalidate('ui.render')
+
+      return { text: hasPet ? '🦀 The pet Clawd is back.' : '🦀 The pet Clawd is resting; the crabs in the scene stay. /clawd pet on brings him back.' }
+    }
 
     if (word === 'on' || word === 'off') {
       isOn = word === 'on'
@@ -353,7 +443,7 @@ export const register: Register = (on, options) => {
     }
 
     return {
-      text: `🦀 Clawd is ${isOn ? 'out and about' : 'resting'}. Your pet Clawd follows the mouse and naps when things are quiet, and bops along when Spotify plays; while you type, while Claude works and when it's done, he hops into the strip above the message box. Click anywhere for hearts. /clawd on or /clawd off`,
+      text: `🦀 Clawd is ${isOn ? 'out and about' : 'resting'}. Your pet Clawd follows the mouse and naps when things are quiet, and bops along when Spotify plays; while you type, while Claude works and when it's done, he hops into the strip above the message box. Click anywhere for hearts. /clawd on or /clawd off; /clawd pet on or /clawd pet off for the pet alone`,
     }
   })
 
@@ -425,11 +515,6 @@ export const register: Register = (on, options) => {
               : 'Clawd, resting.'
     const pct = (share: number | undefined): string => (share === undefined ? 'no reading' : `${Math.round(share * 100)}%`)
     const alt = last === null ? doing : `${doing} ${familyOf(last.model)}.`
-    const metersAlt =
-      last === null
-        ? 'Chat full, 5-hour limit and weekly limit: no reading yet.'
-        : `Chat full: ${pct(last.fill)}; 5-hour limit: ${pct(last.fiveHour && last.fiveHour.percent / 100)}; weekly limit: ${pct(last.week && last.week.percent / 100)}.`
-
     // Clawd's player, above the bar, while a song is loaded.
     const read_pb = await read($, playback).catch(() => null)
     // Straight after a press, what was asked for, until Spotify's own reading catches up (or 8 seconds pass).
@@ -466,7 +551,7 @@ export const register: Register = (on, options) => {
     // How wide the band can be: the window's width, roughly, less the buttons' room when they sit beside it.
     // "compact" is offered whatever Clawd is up to: the chat fills while you type and while Claude works too.
     const isNearlyBare = (last?.fill ?? 0) >= NEARLY_BARE
-    const room = e.props.bodyColumns * pxPerColumn - (isNearlyBare ? BROOM_W : 0)
+    const room = e.props.bodyColumns * PX_PER_COLUMN - (isNearlyBare ? BROOM_W : 0)
     const isWide = room >= BAND_W + CONTROLS_W
     let controls = null
     let songSvg: string | null = null
@@ -617,17 +702,15 @@ export const register: Register = (on, options) => {
       ],
       () => songAreaSvg(songSvg, rightW),
     )
-    // The minute is in its key, so the times in it ("3h 6m", "resets in") still move on.
-    const metersSource = steady('meters', [last, rightW, startedAt, Math.floor(clock / 60_000)], () => metersSvg(last, rightW, clock, startedAt))
 
-    // Narrower than the band at its smallest: scaled down as one.
+    // Narrower than the band at its smallest: Clawd's corner scales down.
     const scale = Math.max(0.5, Math.min(1, room / BAND_W))
 
-    // One drawing (Clawd's corner, the song, the meters) at the width the
-    // window gives, the buttons beside it, and whatever else joins the strip.
+    // Clawd's corner at its own size; beside it the song line (where one plays) and the
+    // meters, which stretch with the app's layout to fill the row on any screen; then the
+    // buttons and whatever else joins the strip.
     return (
-      <Box key="clawd-band" flexDirection="row" alignItems="flex-start">
-        {/* Its exact size, which the app keeps; scaled down as one where the window is narrower. */}
+      <Box key="clawd-band" flexDirection="row" alignItems="flex-end" flexGrow={1}>
         <Svg
           key="corner"
           source={cornerSource}
@@ -636,16 +719,12 @@ export const register: Register = (on, options) => {
           height={Math.round(BAND_H * scale)}
           isInteractive
         />
-        <Box key="right" flexDirection="column">
-          <Svg
-            key="song"
-            source={songSource}
-            alt={songAlt.trim() === '' ? 'No song playing.' : songAlt.trim()}
-            width={Math.round(rightW * scale)}
-            height={Math.round((BAND_H - STRIP_H) * scale)}
-            isInteractive
-          />
-          <Svg key="meters" source={metersSource} alt={metersAlt} width={Math.round(rightW * scale)} height={Math.round(STRIP_H * scale)} isInteractive />
+        <Box key="right" flexDirection="column" justifyContent="flex-end" flexGrow={1} flexShrink={1} minWidth={0} paddingBottom="xs">
+          {songSvg === null ? null : (
+            // Its own size, which the app fits to the room there is.
+            <Svg key="song" source={songSource} alt={songAlt.trim()} isInteractive />
+          )}
+          {metersTree({ Box, Text }, last, clock, startedAt)}
         </Box>
         {controls}
         {isNearlyBare ? (
@@ -693,14 +772,25 @@ export const register: Register = (on, options) => {
     const isQuiet = quiet.delete(e.surface)
     let scene = drawn.get(e.surface)
 
-    if (!isQuiet || scene === undefined) {
+    // Rebuilt only for a new scene (the sky's step, a song, the boat), never for a
+    // redraw of the same one: a rebuild reloads the drawing, and every crab in it
+    // would jump back to where its walk began.
+    const key = sceneKeyOf(beneath.props.source)
+
+    if (scene === undefined || (!isQuiet && key !== scene.key)) {
       scene = {
+        key,
         source: withClawd(beneath.props.source, await $.clock.now()),
         alt: `${beneath.props.alt} ${CLAWD_ALT}`,
         width: beneath.props.width,
         height: beneath.props.height,
       }
       drawn.set(e.surface, scene)
+    }
+
+    // With the pet resting, the scene with its crabs, alone.
+    if (!hasPet) {
+      return <Svg source={scene.source} alt={scene.alt} width={scene.width} height={scene.height} />
     }
 
     // The shader (the pet crab and the click hearts) plays over the scene; where

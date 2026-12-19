@@ -1,14 +1,6 @@
 {
   "name": "sakura-clawd",
-  "version": "0.16.0",
+  "version": "0.17.8",
   "description": "Clawd all over the sakura-hanami scene: crabs on the shore, in the water, on the boat and in the sky, a pet Clawd that follows your mouse, and a Clawd bar above the message box in place of the sakura one.",
-  "types": "./types/index.d.ts",
-  "userConfig": {
-    "pxPerColumn": {
-      "type": "number",
-      "title": "Bar width per column",
-      "description": "About how many pixels wide one column of the app is, so Clawd's bar fills the row above the message box. 9 suits most screens; raise it if the bar stops short of the right edge, lower it if it runs past.",
-      "default": 9
-    }
-  }
+  "types": "./types/index.d.ts"
 }

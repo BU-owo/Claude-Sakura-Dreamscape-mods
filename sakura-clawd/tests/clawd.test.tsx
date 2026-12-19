@@ -207,7 +207,7 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
   // Three drawings laid out as one band, in this order: Clawd's corner, the song line, the meters.
   const bar = (await strip.findAll({ type: 'Svg' }))[0]
   const songLine = (await strip.findAll({ type: 'Svg' }))[1]
-  const meters = (await strip.findAll({ type: 'Svg' }))[2]
+  const meters = await strip.find({ key: 'meters' })
 
   expect(String(bar?.props.alt)).toContain('bops along to A Song')
   expect(String(bar?.props.source)).toContain('cs-bop')
@@ -216,9 +216,9 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
   // The player: the song a quarter through, and buttons that ask sakura-spotify's /sp.
   expect(String(songLine?.props.alt)).toContain('Playing: A Song by Someone')
   expect(String(songLine?.props.source)).toContain('scaleX(0.2500)')
-  // 80 columns: room to stretch a little beside the buttons.
-  expect(Number(bar?.props.width) + Number(meters?.props.width)).toBe(590)
-  expect(songLine?.props.width).toBe(meters?.props.width)
+  // The meters stretch with the app's layout; the song line keeps its own size, which the app fits to the room.
+  expect(meters?.props.flexGrow).toBe(1)
+  expect(songLine?.props.width).toBeUndefined()
   // Wide: the band stretches, the session's length joins the meters, and the buttons stand beside it.
   const wide = await $.ui.mount({
     plugin: 'sakura-hanami',
@@ -228,9 +228,7 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
     props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 160, scroll: { offset: 0, bodyRows: 4 }, view: {} },
   })
   const wideCorner = (await wide.findAll({ type: 'Svg' }))[0]
-  const wideMeters = (await wide.findAll({ type: 'Svg' }))[2]
-  expect(Number(wideCorner?.props.width) + Number(wideMeters?.props.width)).toBe(1100)
-  expect(String(wideMeters?.props.source)).toContain('This session')
+  expect((await wide.findAll({ type: 'Text' })).map(t => t.text)).toContain('This session')
   // ...and Clawd has a playground to stroll in.
   expect(String(wideCorner?.props.source)).toContain('cs-stroll')
   await wide.unmount()
@@ -334,8 +332,8 @@ test("with the Spotify connector there, Clawd's buttons go straight to it: nothi
   await strip.unmount()
 })
 
-/** The bar's width as drawn (Clawd's corner and the meters beside it), for `bodyColumns` columns. */
-async function barWidth($: Engine, bodyColumns: number): Promise<number> {
+/** The bar as drawn for `bodyColumns` columns: the meters' row, and the widths it sets. */
+async function bar($: Engine, bodyColumns: number) {
   const strip = await $.ui.mount({
     plugin: 'sakura-hanami',
     component: 'AbovePrompt',
@@ -343,21 +341,70 @@ async function barWidth($: Engine, bodyColumns: number): Promise<number> {
     surface: 'desktop',
     props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns, scroll: { offset: 0, bodyRows: 4 }, view: {} },
   })
+  const meters = await strip.find({ key: 'meters' })
+  const texts = (await strip.findAll({ type: 'Text' })).map(t => t.text)
   const svgs = await strip.findAll({ type: 'Svg' })
   await strip.unmount()
 
-  // Clawd's corner first, then the song line and the meters, each as wide as the rest of the bar.
-  return Number(svgs[0]?.props.width) + Number(svgs[svgs.length - 1]?.props.width)
+  return { meters, texts, svgs }
 }
 
-test('the bar is 9 pixels a column by default', { plugins: [hanami] }, async ($, on) => {
+test('the meters stretch with the app’s layout, at no fixed width, however wide the window', { plugins: [hanami] }, async ($, on) => {
   on('clock.now', () => ({ value: 1_000_000 }))
-  expect(await barWidth($, 71)).toBe(71 * 9)
+
+  for (const columns of [40, 71, 98, 200]) {
+    const { meters, texts, svgs } = await bar($, columns)
+
+    expect(meters?.props.flexGrow).toBe(1)
+    expect(meters?.props.width).toBeUndefined()
+    expect(texts).toContain('Chat full')
+    expect(texts).toContain('This session')
+    // Only Clawd's corner is a drawing (no song plays here).
+    expect(svgs).toHaveLength(1)
+  }
 })
 
-test('the pxPerColumn setting widens the bar to fill a wider column', { plugins: [hanami], options: { pxPerColumn: 15 } }, async ($, on) => {
+test('a redraw of the same scene keeps the crabs where they are; a new scene redraws them', async ($, on) => {
+  let now = 1_000_000
+  let sky = 'dawn'
+  on('clock.now', () => ({ value: now }))
+  // Stands in for sakura-hanami: its scene carries the time in --t, as hanami's does.
+  on('ui.render', ($, e) => {
+    const { Svg } = $.ui.resolve(e)
+
+    return <Svg source={`<svg xmlns="http://www.w3.org/2000/svg" style="--t:${now / 1000}s"><rect class="${sky}"/></svg>`} alt="A sakura dream." />
+  })
+
+  const ui = await $.ui.mount(BACKDROP)
+  const scene = async () => String((await ui.find({ type: 'Svg' }))?.props.source)
+  const first = await scene()
+
+  now += 7_000
+  await ui.redraw()
+  expect(await scene()).toBe(first)
+
+  sky = 'noon'
+  await ui.redraw()
+  expect(await scene()).not.toBe(first)
+  expect(await scene()).toContain('noon')
+  await ui.unmount()
+})
+
+test('with the pet resting (/clawd pet off), the crabs stay in the scene and no pet plays over it', async ($, on) => {
   on('clock.now', () => ({ value: 1_000_000 }))
-  expect(await barWidth($, 71)).toBe(71 * 15)
-  // Still no wider than the bar's most.
-  expect(await barWidth($, 200)).toBe(1100)
+  on('session.start', (_, e) => e)
+  on('store.get', (_, e) => ({ value: e.key === 'pet' ? false : undefined }))
+  on('command.register', () => ({ value: { command: 'clawd' } }))
+  on('ui.render', ($, e) => {
+    const { Svg } = $.ui.resolve(e)
+
+    return <Svg source={SCENE} alt="A sakura dream." />
+  })
+  const start = $.session.start as unknown as (input: unknown) => Promise<unknown>
+  await start({ cwd: '/tmp', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(BACKDROP)
+  expect(await ui.find({ type: 'Shader' })).toBeUndefined()
+  expect(String((await ui.find({ type: 'Svg' }))?.props.source)).toContain('id="cwshore0"')
+  await ui.unmount()
 })

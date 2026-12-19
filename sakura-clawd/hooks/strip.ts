@@ -258,7 +258,7 @@ export function spanOf(ms: number): string {
 }
 
 /** "resets in 2h 10m", from a limit's reset time, or '' when it isn't known. */
-function resetsIn(resetsAt: string | undefined, nowMs: number): string {
+export function resetsIn(resetsAt: string | undefined, nowMs: number): string {
   const at = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt)
 
   return Number.isNaN(at) || at <= nowMs ? '' : `resets in ${spanOf(at - nowMs)}`

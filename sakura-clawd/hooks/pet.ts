@@ -164,7 +164,9 @@ const state: Buffer = buffer({ size: [3, 1], float: 32, filter: 'nearest' }, p =
   const ny = min(max(y + move.y, 0), max(size.y - 7 * S, 0))
 
   if (p.cell.x < 0.5) {
-    return vec4(nx, ny, speed, fract((steps + speed * step * 0.06) / 64) * 64)
+    // His legs swap once a step, but never more than 2.5 times a second, however fast he runs:
+    // the app stops a shader whose spots flicker more than 3 times a second.
+    return vec4(nx, ny, speed, fract((steps + min(speed * 0.06, 2.5) * step) / 64) * 64)
   }
 
   if (p.cell.x < 1.5) {

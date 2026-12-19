@@ -156,10 +156,11 @@ const STYLE =
   `.cw-et{animation:cw-blink 5s steps(1) infinite}` +
   `.cw-h{fill:${PINK}}` +
   `.cw-hop,.cw-a{transform-box:fill-box;transform-origin:50% 100%;transition:transform .18s ease-out}` +
-  `.cw-la{animation:cw-la .4s steps(1) infinite}` +
-  `.cw-lb{animation:cw-lb .4s steps(1) infinite}` +
-  `.cw:hover .cw-hop{animation:cw-hop .42s ease-in-out infinite}` +
-  `.cw:hover .cw-a{animation:cw-wave .42s ease-in-out infinite}` +
+  // The legs swap 2.5 times a second: the app holds still a scene whose spots flicker more than 3 times a second.
+  `.cw-la{animation:cw-la .8s steps(1) infinite}` +
+  `.cw-lb{animation:cw-lb .8s steps(1) infinite}` +
+  `.cw:hover .cw-hop{animation:cw-hop .7s ease-in-out infinite}` +
+  `.cw:hover .cw-a{animation:cw-wave .7s ease-in-out infinite}` +
   `.cw:hover .cw-et{animation:none;opacity:0}` +
   `.cw:active .cw-hop{animation:none;transform:scale(1.12,.82)}` +
   `.cw-bob{animation:cw-bob 3.2s ease-in-out infinite}` +
