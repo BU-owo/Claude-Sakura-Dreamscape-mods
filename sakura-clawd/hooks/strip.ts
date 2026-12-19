@@ -318,24 +318,6 @@ export const BAND_H = CORNER_H
 /** The widest the band stretches to, so a very wide window doesn't strand the meters far apart. */
 export const BAND_MAX_W = 1100
 
-/** The song line's area above the meters, beside Clawd: the song where one plays, else empty. */
-/** How much bigger the song line draws than its own units, to sit level with the meters' text. */
-export const SONG_SCALE = 1.4
-/** The song line's height on screen, in CSS pixels. */
-export const SONG_H = Math.round((BAND_H - STRIP_H) * SONG_SCALE)
-
-/** The song line, `width` CSS pixels wide on screen: drawn in units SONG_SCALE times smaller, so it reads larger. */
-export function songAreaSvg(song: string | null, width: number): string {
-  const h = BAND_H - STRIP_H
-  const units = Math.round(width / SONG_SCALE)
-
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${SONG_H}" viewBox="0 0 ${units} ${h}">` +
-    (song === null ? '' : song.replace('<svg ', '<svg x="6" y="2" ')) +
-    '</svg>'
-  )
-}
-
 /**
  * Clawd's corner on the left, as tall as the band; on its right, the song
  * line along the top (`song`, an SVG document, when one plays) and the meters

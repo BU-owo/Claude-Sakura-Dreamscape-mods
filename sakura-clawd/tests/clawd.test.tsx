@@ -204,9 +204,9 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
     props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} },
   })
   const backdrop = await $.ui.mount(BACKDROP)
-  // Three drawings laid out as one band, in this order: Clawd's corner, the song line, the meters.
-  const bar = (await strip.findAll({ type: 'Svg' }))[0]
-  const songLine = (await strip.findAll({ type: 'Svg' }))[1]
+  // Clawd's corner, then the song line (its words in the app's own text, its progress a drawing) above the meters.
+  // Its drawings in order: Clawd's corner, the song's note, its progress line.
+  const [bar, , progress] = await strip.findAll({ type: 'Svg' })
   const meters = await strip.find({ key: 'meters' })
 
   expect(String(bar?.props.alt)).toContain('bops along to A Song')
@@ -214,16 +214,23 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
   expect(((await backdrop.find({ type: 'Shader' }))?.props.values as Record<string, number>).music).toBe(1)
 
   // The player: the song a quarter through, and buttons that ask sakura-spotify's /sp.
-  expect(String(songLine?.props.alt)).toContain('Playing: A Song by Someone')
-  expect(String(songLine?.props.source)).toContain('scaleX(0.2500)')
-  // The meters stretch with the app's layout; the song line is held to its own height, and the app fits its width to the room.
+  expect(String(progress?.props.alt)).toContain('Playing: A Song by Someone')
+  expect(String(progress?.props.source)).toContain('scaleX(0.2500)')
+  expect(JSON.stringify(await strip.find({ key: 'song-words' }))).toContain('A Song')
+  expect(JSON.stringify(await strip.find({ key: 'song-words' }))).toContain(' · Someone')
+  // The meters and the song line stretch with the app's layout: the progress line is drawn
+  // wider than any window and stretched to the room, held to a thin height.
   expect(meters?.props.flexGrow).toBe(1)
-  expect(songLine?.props.width).toBeUndefined()
-  expect(songLine?.props.height).toBe(45)
+  expect((await strip.find({ key: 'song-line' }))?.props.flexGrow).toBe(1)
+  expect(progress?.props.width).toBeUndefined()
+  expect(progress?.props.height).toBe(6)
+  expect(String(progress?.props.source)).toContain('preserveAspectRatio="none"')
   // The buttons share the song's row, above the meters, so they can't cover one.
   const songRow = await strip.find({ key: 'song-row' })
   expect(JSON.stringify(songRow)).toContain('"toggle"')
   expect(JSON.stringify(meters)).not.toContain('"toggle"')
+  // Never hidden until hover, even where the window is narrow.
+  expect(JSON.stringify(songRow)).not.toContain('"none"')
   // Wide: the band stretches, the session's length joins the meters, and the buttons stand beside it.
   const wide = await $.ui.mount({
     plugin: 'sakura-hanami',

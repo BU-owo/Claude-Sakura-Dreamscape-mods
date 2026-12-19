@@ -2,8 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, Timer } from 'claude-code'
 
 import { CLAWD_ALT, withClawd } from './clawd'
-import { musicSvg, timeOf } from './music'
-import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, resetsIn, SONG_H, SONG_SCALE, songAreaSvg, spanOf } from './strip'
+import { noteSvg, progressSvg, songLineOf, timeOf } from './music'
+import type { SongLine } from './music'
+import { BAND_H, BAND_MAX_W, BAND_W, CORNER_W, cornerSvg, familyOf, resetsIn, spanOf } from './strip'
 import type { Moment } from './strip'
 import type { Readings, Song } from '../types'
 
@@ -40,12 +41,12 @@ const playback = atom({ plugin: 'sakura-spotify', key: 'playback' } as const, { 
 const queue = atom({ plugin: 'sakura-spotify', key: 'queue' } as const, null, { shape: 'queue-1' })
 
 /**
- * About how many CSS pixels a band column is on the app, to fit the band to a
- * narrow window. On the low side, so the band shrinks a little early rather
- * than running off the edge. Only the song line and the music buttons go by it:
- * the meters stretch with the app's own layout, so they fit any window.
+ * About how many CSS pixels a band column is on the app, to size the song line
+ * to the room beside the buttons. A little low, so the line falls short rather
+ * than shrinks; where it runs over, the app fits it to the room. The meters
+ * stretch with the app's own layout, so they fit any window.
  */
-const PX_PER_COLUMN = 9
+const PX_PER_COLUMN = 10
 
 /** The parts of a surface's table the meters are laid out with. */
 type Parts = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>
@@ -121,8 +122,8 @@ function metersTree(parts: Parts, r: Readings | null, nowMs: number, since: numb
   )
 }
 
-/** About how wide the music buttons are, in one line after the song, in CSS pixels. */
-const CONTROLS_W = 240
+/** About how wide the music buttons are, packed in one line after the song, in CSS pixels. */
+const CONTROLS_W = 180
 
 /** Clawd's corner: a playground of a fixed size to stroll in, where the window isn't narrow. */
 function playgroundOf(width: number): number {
@@ -579,7 +580,7 @@ export const register: Register = on => {
     const room = e.props.bodyColumns * PX_PER_COLUMN - (isNearlyBare ? BROOM_W : 0)
     const isWide = room >= BAND_W + CONTROLS_W
     let controls = null
-    let songSvg: string | null = null
+    let line: SongLine | null = null
     let bandW = BAND_W
     let cornerW = CORNER_W
     let songAlt = ''
@@ -590,15 +591,13 @@ export const register: Register = on => {
       const volume = canPlay ? pb.volume : undefined
       bandW = isWide ? Math.min(BAND_MAX_W, room - CONTROLS_W) : BAND_W
       cornerW = playgroundOf(bandW)
-      // In the song line's own units, which draw SONG_SCALE times larger.
-      songSvg = musicSvg(playing, pb, clock, upNext, Math.round((bandW - cornerW) / SONG_SCALE) - 10)
+      line = songLineOf(playing, pb, clock, upNext)
       songAlt =
         ` ${isPlaying ? 'Playing' : 'Paused'}: ${playing.title}${playing.artist === '' ? '' : ` by ${playing.artist}`}` +
         (playing.durationMs > 0 ? `, ${timeOf(playing.durationMs)} long.` : '.')
       // The buttons sit in one line after the song, above the meters, so they never
-      // cover a meter: always shown where there's room, and opened on hover where
-      // the window is narrow.
-      const buttons = { flexDirection: 'row', alignItems: 'center', gap: 'sm', flexShrink: 0, paddingLeft: 1 } as const
+      // cover a meter. Always shown: in a narrow window the song line gives way.
+      const buttons = { flexDirection: 'row', alignItems: 'center', gap: 'xs', flexShrink: 0, paddingLeft: 1 } as const
       // What ⏭ shows at once: the queue's next song, from its start.
       const following = upNext !== null && upNext.forSong === playing.id ? upNext.items[0] : undefined
       const skipHope: Hope =
@@ -623,8 +622,8 @@ export const register: Register = on => {
       const shown = (key: string, label: string): string => (busy.has(key) ? '···' : label)
       const uri = `spotify:${playing.kind === "episode" ? "episode" : "track"}:${playing.id}`
       controls = (
-        <Box {...buttons} {...(isWide ? {} : { display: 'none', hover: { display: 'flex' } })}>
-          <Box flexDirection="row" alignItems="center" gap="xs">
+        <Box {...buttons}>
+          <Box flexDirection="row" alignItems="center">
             {canPlay ? <Button key="prev" plain label={shown('prev', '⏮')} onPress={() => press($, 'prev', { tool: 'skip_to_previous', input: {}, label: '⏮', key: 'prev' })} /> : null}
             {canPlay ? (
               <Button
@@ -643,7 +642,7 @@ export const register: Register = on => {
             ) : null}
             {canPlay ? <Button key="skip" plain label={shown('skip', '⏭')} onPress={() => press($, 'next', { tool: 'skip_to_next', input: {}, label: '⏭', key: 'skip' }, skipHope)} /> : null}
           </Box>
-          <Box flexDirection="row" alignItems="center" gap="xs">
+          <Box flexDirection="row" alignItems="center">
             {pb.status !== 'offline' ? (
               <Button
                 key="like"
@@ -688,15 +687,14 @@ export const register: Register = on => {
       )
     }
 
-    if (songSvg === null && room > BAND_W) {
+    if (line === null && room > BAND_W) {
       bandW = Math.min(BAND_MAX_W, room)
       cornerW = playgroundOf(bandW)
     }
 
-    // Three drawings, laid out as one band: Clawd's corner, the song line, the meters. Each is rebuilt
-    // only when something in it would look different, since the app reloads an Svg whose text changed
-    // and a reload blanks it for a moment: a new song reloads the song line alone, not Clawd or the meters.
-    const rightW = bandW - cornerW
+    // Clawd's corner and the song's note and progress line are drawings. Each is rebuilt only when
+    // something in it would look different, since the app reloads an Svg whose text changed and a
+    // reload blanks it for a moment: a new song reloads the song's drawings alone, not Clawd.
     const steady = (part: string, key: unknown[], draw: () => string): string => {
       const id = `${e.surface}:${part}`
       const k = JSON.stringify(key)
@@ -715,19 +713,12 @@ export const register: Register = on => {
     const cornerSource = steady('corner', [now, last?.model, music === null, cornerW], () =>
       cornerSvg(now, last, music, cornerW, clock),
     )
-    const songSource = steady(
-      'song',
-      [
-        playing === null || songSvg === null
-          ? null
-          : [playing.id, playing.title, playing.artist, playing.isPlaying, Math.round((playing.at - playing.progressMs) / 3000)],
-        pb?.status,
-        upNext?.forSong,
-        upNext?.items[0]?.title,
-        rightW,
-      ],
-      () => songAreaSvg(songSvg, rightW),
-    )
+    const songKey =
+      playing === null || line === null
+        ? null
+        : [playing.id, playing.title, playing.artist, line.isPlaying, Math.round((playing.at - playing.progressMs) / 3000), pb?.status, line.next]
+    const noteSource = line === null ? '' : steady('note', [line.tint, line.isPlaying], () => noteSvg(line!))
+    const progressSource = line === null ? '' : steady('progress', [songKey], () => progressSvg(line!))
 
     // Narrower than the band at its smallest: Clawd's corner scales down.
     const scale = Math.max(0.5, Math.min(1, room / BAND_W))
@@ -746,12 +737,39 @@ export const register: Register = on => {
           isInteractive
         />
         <Box key="right" flexDirection="column" justifyContent="flex-end" flexGrow={1} flexShrink={1} minWidth={0} paddingBottom="xs">
-          {songSvg === null ? null : (
-            // The song line and its buttons in one row above the meters. The line
-            // is held to its own height: left to the app, it took a tall box.
+          {line === null ? null : (
+            // The song line and its buttons in one row above the meters. The words are
+            // the app's own text and the progress line stretches, so the line takes all
+            // the room beside the buttons on any screen, cut only where it runs out.
             <Box key="song-row" flexDirection="row" alignItems="center" minWidth={0}>
-              <Box key="song-line" flexGrow={1} flexShrink={1} minWidth={0}>
-                <Svg key="song" source={songSource} alt={songAlt.trim()} height={SONG_H} isInteractive />
+              <Box key="song-line" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} gap="xs">
+                <Box key="song-words" flexDirection="row" alignItems="center" minWidth={0}>
+                  <Svg key="note" source={noteSource} alt="♪" width={10} height={14} isInteractive />
+                  <Box key="now" flexGrow={1} flexShrink={1} minWidth={0} paddingLeft="sm">
+                    <Text key="song" size="body" wrap="truncate-end">
+                      <Text color={line.tint} weight="semibold">
+                        {line.title}
+                      </Text>
+                      {line.artist === '' ? null : <Text dimColor>{` · ${line.artist}`}</Text>}
+                      {line.state === '' ? null : <Text dimColor>{` (${line.state})`}</Text>}
+                    </Text>
+                  </Box>
+                  {line.next === null ? null : (
+                    <Box key="next" flexShrink={3} minWidth={0} paddingLeft="md">
+                      <Text key="next" size="caption" dimColor wrap="truncate-end">{`Up next: ${line.next}`}</Text>
+                    </Box>
+                  )}
+                </Box>
+                <Box key="song-progress" flexDirection="row" alignItems="center" gap="sm" minWidth={0}>
+                  <Box key="track" flexGrow={1} flexShrink={1} minWidth={0}>
+                    <Svg key="progress" source={progressSource} alt={songAlt.trim()} height={6} isInteractive />
+                  </Box>
+                  {line.length === '' ? null : (
+                    <Text key="length" size="caption" dimColor>
+                      {line.length}
+                    </Text>
+                  )}
+                </Box>
               </Box>
               {controls}
             </Box>
