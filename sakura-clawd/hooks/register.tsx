@@ -30,9 +30,15 @@ const queue = atom({ plugin: 'sakura-spotify', key: 'queue' } as const, null, { 
 /**
  * About how many CSS pixels a band column is on the app, to fit the band to a
  * narrow window. On the low side, so the band shrinks a little early rather
- * than running off the edge.
+ * than running off the edge. It differs from one machine to another (screen,
+ * scaling, font), so the `pxPerColumn` setting can change it.
  */
 const PX_PER_COLUMN = 9
+
+/** The `pxPerColumn` setting, a sensible number, or the default. */
+function pxPerColumnOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 4 && value <= 40 ? value : PX_PER_COLUMN
+}
 
 /** About how wide the music buttons are, in two rows of three, in CSS pixels. */
 const CONTROLS_W = 130
@@ -320,7 +326,9 @@ function tell($: EngineInterface, change: Partial<typeof mood>): void {
   $.ui.invalidate('ui.render')
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  // How many CSS pixels a band column is on this machine (the pxPerColumn setting).
+  const pxPerColumn = pxPerColumnOf(options?.pxPerColumn)
   // Whether the crabs show; /clawd off hides them, kept across sessions.
   let isOn = true
   on('session.start', async ($, e, next) => {
@@ -458,7 +466,7 @@ export const register: Register = on => {
     // How wide the band can be: the window's width, roughly, less the buttons' room when they sit beside it.
     // "compact" is offered whatever Clawd is up to: the chat fills while you type and while Claude works too.
     const isNearlyBare = (last?.fill ?? 0) >= NEARLY_BARE
-    const room = e.props.bodyColumns * PX_PER_COLUMN - (isNearlyBare ? BROOM_W : 0)
+    const room = e.props.bodyColumns * pxPerColumn - (isNearlyBare ? BROOM_W : 0)
     const isWide = room >= BAND_W + CONTROLS_W
     let controls = null
     let songSvg: string | null = null

@@ -36,6 +36,10 @@ Clawd's bar draws the song and its buttons itself, so turn off sakura-spotify's 
 
 The buttons go straight to Spotify through the Spotify connector when your Claude account has it connected, so nothing shows in the chat. Without the connector they fall back to sakura-spotify's `/sp` (those lines are kept out of the chat).
 
+## If the bar doesn't fill the row
+
+The app tells plugins how many columns wide the row above the message box is, not how many pixels, so Clawd guesses 9 pixels a column. On some screens a column is wider and the bar stops short of the right edge. Set **Bar width per column** (`pxPerColumn`) for this plugin in the `/plugin` menu: raise it until the bar reaches the edge (15 suits a 2880×1800 laptop screen), or lower it if the bar runs past. Each computer keeps its own value.
+
 ## Commands
 
 - `/clawd off` hides the crabs; `/clawd on` brings them back.

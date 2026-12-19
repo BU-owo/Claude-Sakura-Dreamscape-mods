@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import type { Plugin } from 'claude-code/testing'
+import type { Engine, Plugin } from 'claude-code/testing'
 
 const SCENE = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><rect width="100%" height="100%"/></svg>'
 
@@ -332,4 +332,32 @@ test("with the Spotify connector there, Clawd's buttons go straight to it: nothi
   for (let i = 0; i < 20; i++) await Promise.resolve()
   expect(await sources()).toEqual(before)
   await strip.unmount()
+})
+
+/** The bar's width as drawn (Clawd's corner and the meters beside it), for `bodyColumns` columns. */
+async function barWidth($: Engine, bodyColumns: number): Promise<number> {
+  const strip = await $.ui.mount({
+    plugin: 'sakura-hanami',
+    component: 'AbovePrompt',
+    requestId: 'band',
+    surface: 'desktop',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns, scroll: { offset: 0, bodyRows: 4 }, view: {} },
+  })
+  const svgs = await strip.findAll({ type: 'Svg' })
+  await strip.unmount()
+
+  // Clawd's corner first, then the song line and the meters, each as wide as the rest of the bar.
+  return Number(svgs[0]?.props.width) + Number(svgs[svgs.length - 1]?.props.width)
+}
+
+test('the bar is 9 pixels a column by default', { plugins: [hanami] }, async ($, on) => {
+  on('clock.now', () => ({ value: 1_000_000 }))
+  expect(await barWidth($, 71)).toBe(71 * 9)
+})
+
+test('the pxPerColumn setting widens the bar to fill a wider column', { plugins: [hanami], options: { pxPerColumn: 15 } }, async ($, on) => {
+  on('clock.now', () => ({ value: 1_000_000 }))
+  expect(await barWidth($, 71)).toBe(71 * 15)
+  // Still no wider than the bar's most.
+  expect(await barWidth($, 200)).toBe(1100)
 })
