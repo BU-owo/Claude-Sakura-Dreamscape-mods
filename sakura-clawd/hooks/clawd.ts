@@ -142,7 +142,7 @@ const HEART_D = pixels(HEART, 'p', 1).replace(/M(\d+) (\d+)/g, (_, x, y) => `M${
 function walker(c: Crab, k: string, from: number, to: number, seconds: number, delay: number): string {
   return (
     `<style>@keyframes cw-w${k}{0%{transform:translateX(0px)}100%{transform:translateX(${n1(to - from)}px)}}</style>` +
-    `<g class="cw-move" style="animation:cw-w${k} ${seconds}s ease-in-out ${-delay}s infinite alternate">` +
+    `<g class="cw-move${Number(k) % 2 === 0 && Number(k) < 6 ? ' cw-keep' : ''}" style="animation:cw-w${k} ${seconds}s ease-in-out ${-delay}s infinite alternate">` +
     crab({ ...c, x: from, walks: true }) +
     `</g>`
   )
@@ -179,6 +179,14 @@ const STYLE =
 /** Stops every crab where it stands (the scene's own still setting). */
 const STILL_STYLE =
   '<style>.cw-move,.cw-la,.cw-lb,.cw-bob,.cw-sway,.cw-fly,.cw-et{animation:none}.cw-lb{opacity:0}</style>'
+
+/**
+ * Lite (/clawd lite on), for a computer the full scene is too much for: three
+ * crabs walk the shore, legs still; the rest stay in place, and the sky's
+ * parasol crabs stay home. Fewer moving parts, so the app has less to redraw.
+ */
+const LITE_STYLE =
+  '<style>.cw-move:not(.cw-keep),.cw-la,.cw-lb,.cw-bob,.cw-sway,.cw-et{animation:none}.cw-lb{opacity:0}.cw-skies{display:none}</style>'
 
 // The horizon's units, the scene's own: 2400 by 480, the water from y 352.
 const WATER_Y = 352
@@ -242,7 +250,7 @@ function horizonLayer(isStill: boolean, pagoda: { x: number; y: number } | null,
 /** Crabs drifting across the sky under parasols. */
 function skyLayer(nowS: number): string {
   let out =
-    '<svg x="0" y="0" width="100%" height="100%" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice" overflow="visible">'
+    '<svg class="cw-skies" x="0" y="0" width="100%" height="100%" viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice" overflow="visible">'
 
   for (const [i, y, s, seconds, delay] of [
     [0, 170, 2.6, 150, 60],
@@ -314,7 +322,7 @@ function beside(scene: string, mark: string, add: string, after = false): string
  * The scene with the crabs drawn in. Anything not shaped as expected is left
  * as it was: a source with no closing tag comes back untouched.
  */
-export function withClawd(source: string, nowMs = 0): string {
+export function withClawd(source: string, nowMs = 0, isLite = false): string {
   const nowS = nowMs / 1000
 
   if (!source.includes('</svg>')) {
@@ -333,7 +341,7 @@ export function withClawd(source: string, nowMs = 0): string {
     scene.slice(0, close) +
     '<g class="cw-all">' +
     STYLE +
-    (isStill ? STILL_STYLE : '') +
+    (isStill ? STILL_STYLE : isLite ? LITE_STYLE : '') +
     horizonLayer(isStill, pagoda, nowS) +
     cordLayer() +
     skyLayer(nowS) +

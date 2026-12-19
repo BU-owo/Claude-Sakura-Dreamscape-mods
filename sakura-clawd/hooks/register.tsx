@@ -1,4 +1,4 @@
-import { atom, read } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, Timer } from 'claude-code'
 
 import { CLAWD_ALT, withClawd } from './clawd'
@@ -21,6 +21,18 @@ const SP_DONE = /(♪ (volume \d{1,3}%|skipped|paused|playing|already paused|alr
 
 /** What sakura-hanami measures: the model, the context, the usage limits. Read only. */
 const readings = atom({ plugin: 'sakura-hanami', key: 'readings' } as const, null, { shape: 'readings-1' })
+/**
+ * Bumped whenever Clawd's moment or his bar changes. The bar and the scene read
+ * it, so a bump redraws those two alone; `$.ui.invalidate('ui.render')` would
+ * redraw every row of the chat this mod hooks too, which in a long chat is
+ * enough work for the app to hold the scene still.
+ */
+const beat = atom({ plugin: 'sakura-clawd', key: 'beat' } as const, 0, { shape: 'beat-1' })
+
+/** Redraws what reads `beat`: Clawd's bar and the scene, and nothing else. */
+function bump($: EngineInterface): void {
+  void update($, beat, n => (n + 1) % 1_000_000).catch(() => undefined)
+}
 /** The song sakura-spotify plays, if it's on. Read only. */
 const song = atom({ plugin: 'sakura-spotify', key: 'song' } as const, null, { shape: 'song-2' })
 /** sakura-spotify's connection (volume, liked, whether controls work), and what plays next. Read only. */
@@ -266,7 +278,7 @@ const busy = new Set<string>()
 function redrawBar($: EngineInterface): void {
   quiet.add('desktop')
   quiet.add('mobile')
-  $.ui.invalidate('ui.render')
+  bump($)
 }
 
 /**
@@ -404,7 +416,7 @@ function tell($: EngineInterface, change: Partial<typeof mood>): void {
   Object.assign(mood, next)
   quiet.add('desktop')
   quiet.add('mobile')
-  $.ui.invalidate('ui.render')
+  bump($)
 }
 
 export const register: Register = on => {
@@ -412,12 +424,15 @@ export const register: Register = on => {
   let isOn = true
   // Whether the pet plays over the scene; /clawd pet off leaves the crabs alone, kept across sessions.
   let hasPet = true
+  // Lite: far fewer moving crabs, for a computer the full scene is too much for (/clawd lite on).
+  let isLite = false
   on('session.start', async ($, e, next) => {
     isOn = (await $.store.get('on')) !== false
     hasPet = (await $.store.get('pet')) !== false
+    isLite = (await $.store.get('lite')) === true
     await $.command.register({
       name: 'clawd',
-      description: 'Clawd in the sakura scene: /clawd on|off, /clawd pet on|off',
+      description: 'Clawd in the sakura scene: /clawd on|off, /clawd pet on|off, /clawd lite on|off',
     })
 
     return next(e)
@@ -425,6 +440,14 @@ export const register: Register = on => {
 
   on('command.run', { command: 'clawd' }, async ($, e) => {
     const word = e.args.trim().toLowerCase()
+
+    if (word === 'lite on' || word === 'lite off') {
+      isLite = word === 'lite on'
+      await $.store.set('lite', isLite)
+      $.ui.invalidate('ui.render')
+
+      return { text: isLite ? '🦀 Lite: three crabs walk the shore, the rest keep still. /clawd lite off for the full scene.' : '🦀 The full scene: every crab on the move.' }
+    }
 
     if (word === 'pet on' || word === 'pet off') {
       hasPet = word === 'pet on'
@@ -443,7 +466,7 @@ export const register: Register = on => {
     }
 
     return {
-      text: `🦀 Clawd is ${isOn ? 'out and about' : 'resting'}. Your pet Clawd follows the mouse and naps when things are quiet, and bops along when Spotify plays; while you type, while Claude works and when it's done, he hops into the strip above the message box. Click anywhere for hearts. /clawd on or /clawd off; /clawd pet on or /clawd pet off for the pet alone`,
+      text: `🦀 Clawd is ${isOn ? 'out and about' : 'resting'}. Your pet Clawd follows the mouse and naps when things are quiet, and bops along when Spotify plays; while you type, while Claude works and when it's done, he hops into the strip above the message box. Click anywhere for hearts. /clawd on or /clawd off; /clawd pet on or /clawd pet off for the pet alone; /clawd lite on for a lighter scene on a slower computer`,
     }
   })
 
@@ -496,6 +519,8 @@ export const register: Register = on => {
     }
 
     const beneath = await next(e)
+    // Read so a bump of Clawd's moment redraws the bar.
+    await read($, beat).catch(() => 0)
     const last = await read($, readings).catch(() => null)
     const read_song = await read($, song).catch(() => null)
     realSong = read_song
@@ -757,6 +782,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     const beneath = await next(e)
+    // Read so a bump of Clawd's moment tells the pet, with no other redraw.
+    await read($, beat).catch(() => 0)
 
     if (!isOn || e.props.plugin !== HANAMI || (e.surface !== 'desktop' && e.surface !== 'mobile')) {
       return beneath
@@ -775,12 +802,12 @@ export const register: Register = on => {
     // Rebuilt only for a new scene (the sky's step, a song, the boat), never for a
     // redraw of the same one: a rebuild reloads the drawing, and every crab in it
     // would jump back to where its walk began.
-    const key = sceneKeyOf(beneath.props.source)
+    const key = sceneKeyOf(beneath.props.source) + (isLite ? '|lite' : '')
 
     if (scene === undefined || (!isQuiet && key !== scene.key)) {
       scene = {
         key,
-        source: withClawd(beneath.props.source, await $.clock.now()),
+        source: withClawd(beneath.props.source, await $.clock.now(), isLite),
         alt: `${beneath.props.alt} ${CLAWD_ALT}`,
         width: beneath.props.width,
         height: beneath.props.height,

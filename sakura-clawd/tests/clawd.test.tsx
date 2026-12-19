@@ -408,3 +408,24 @@ test('with the pet resting (/clawd pet off), the crabs stay in the scene and no 
   expect(String((await ui.find({ type: 'Svg' }))?.props.source)).toContain('id="cwshore0"')
   await ui.unmount()
 })
+
+test('lite (/clawd lite on): three shore crabs walk, the rest keep still, the sky crabs stay home', async ($, on) => {
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('session.start', (_, e) => e)
+  on('store.get', (_, e) => ({ value: e.key === 'lite' ? true : undefined }))
+  on('command.register', () => ({ value: { command: 'clawd' } }))
+  on('ui.render', ($, e) => {
+    const { Svg } = $.ui.resolve(e)
+
+    return <Svg source={SCENE} alt="A sakura dream." />
+  })
+  const start = $.session.start as unknown as (input: unknown) => Promise<unknown>
+  await start({ cwd: '/tmp', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount(BACKDROP)
+  const source = String((await ui.find({ type: 'Svg' }))?.props.source)
+  expect(source.match(/cw-move cw-keep/g)).toHaveLength(3)
+  expect(source).toContain('.cw-skies{display:none}')
+  expect(source).toContain('id="cwshore6"')
+  await ui.unmount()
+})

@@ -40,3 +40,4 @@ The buttons go straight to Spotify through the Spotify connector when your Claud
 
 - `/clawd off` hides the crabs; `/clawd on` brings them back.
 - `/clawd pet off` rests the pet Clawd and leaves the crabs in the scene; `/clawd pet on` brings him back. Try it if the scene stands still on your computer.
+- `/clawd lite on` lightens the scene for a slower computer: three crabs walk the shore and the rest keep still. `/clawd lite off` brings back the full scene. Each computer keeps its own choice.

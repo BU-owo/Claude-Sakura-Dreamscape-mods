@@ -46,6 +46,10 @@ export type UpNext = {
 
 declare module 'claude-code' {
   interface PluginState {
+    'sakura-clawd': {
+      /** Bumped when Clawd's moment or bar changes, so only his bar and the scene redraw. */
+      beat: Shaped<number>
+    }
     /** Read only: what sakura-hanami measures, for the meters in Clawd's bar. */
     'sakura-hanami': {
       readings: Shaped<Readings | null>
