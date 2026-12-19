@@ -222,6 +222,8 @@ test('with music on, Clawd puts on headphones and bops, the pet bops too, and hi
   // wider than any window and stretched to the room, held to a thin height.
   expect(meters?.props.flexGrow).toBe(1)
   expect((await strip.find({ key: 'song-line' }))?.props.flexGrow).toBe(1)
+  // Each row of the bar's right side spans its whole width, the song's row too.
+  expect((await strip.find({ key: 'right' }))?.props.alignItems).toBe('stretch')
   expect(progress?.props.width).toBeUndefined()
   expect(progress?.props.height).toBe(6)
   expect(String(progress?.props.source)).toContain('preserveAspectRatio="none"')

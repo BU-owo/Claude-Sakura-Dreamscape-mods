@@ -736,7 +736,7 @@ export const register: Register = on => {
           height={Math.round(BAND_H * scale)}
           isInteractive
         />
-        <Box key="right" flexDirection="column" justifyContent="flex-end" flexGrow={1} flexShrink={1} minWidth={0} paddingBottom="xs">
+        <Box key="right" flexDirection="column" justifyContent="flex-end" alignItems="stretch" flexGrow={1} flexShrink={1} minWidth={0} paddingBottom="xs">
           {line === null ? null : (
             // The song line and its buttons in one row above the meters. The words are
             // the app's own text and the progress line stretches, so the line takes all
